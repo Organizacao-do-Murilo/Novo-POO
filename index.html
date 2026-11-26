@@ -1,0 +1,197 @@
+/**
+ * Pedra, Papel e Tesoura - Orientação a Objetos
+ *
+ * Classes:
+ *  - Jogada:     representa uma jogada (nome + emoji + quem ela vence)
+ *  - Jogador:    classe base com nome e pontos
+ *  - Humano:     jogador controlado pelo usuário
+ *  - Computador: jogador que escolhe aleatoriamente
+ *  - Jogo:       regras e estado da partida
+ *  - Interface:  manipulação do DOM
+ */
+
+class Jogada {
+  constructor(nome, emoji, vence) {
+    this.nome = nome;
+    this.emoji = emoji;
+    this.vence = vence; // nome da jogada que esta vence
+  }
+
+  venceDe(outra) {
+    return this.vence === outra.nome;
+  }
+
+  toString() {
+    return `${this.emoji} ${this.nome.charAt(0).toUpperCase()}${this.nome.slice(1)}`;
+  }
+}
+
+class Jogador {
+  constructor(nome) {
+    this.nome = nome;
+    this.pontos = 0;
+    this.jogadaAtual = null;
+  }
+
+  escolher() {
+    throw new Error("O método escolher() deve ser implementado pela subclasse.");
+  }
+
+  marcarPonto() {
+    this.pontos++;
+  }
+
+  reiniciar() {
+    this.pontos = 0;
+    this.jogadaAtual = null;
+  }
+}
+
+class Humano extends Jogador {
+  constructor(nome = "Você") {
+    super(nome);
+  }
+
+  escolher(jogada) {
+    this.jogadaAtual = jogada;
+    return this.jogadaAtual;
+  }
+}
+
+class Computador extends Jogador {
+  constructor(nome = "Computador", opcoes = []) {
+    super(nome);
+    this.opcoes = opcoes;
+  }
+
+  escolher() {
+    const indice = Math.floor(Math.random() * this.opcoes.length);
+    this.jogadaAtual = this.opcoes[indice];
+    return this.jogadaAtual;
+  }
+}
+
+class Jogo {
+  static PONTOS_PARA_VENCER = 5;
+
+  constructor() {
+    this.jogadas = {
+      pedra: new Jogada("pedra", "🪨", "tesoura"),
+      papel: new Jogada("papel", "📄", "pedra"),
+      tesoura: new Jogada("tesoura", "✂️", "papel"),
+    };
+
+    this.jogador = new Humano();
+    this.computador = new Computador("Computador", Object.values(this.jogadas));
+    this.terminou = false;
+  }
+
+  jogar(nomeJogada) {
+    if (this.terminou) return null;
+
+    const jogadaJogador = this.jogador.escolher(this.jogadas[nomeJogada]);
+    const jogadaComputador = this.computador.escolher();
+
+    let vencedor = null; // null = empate
+
+    if (jogadaJogador.venceDe(jogadaComputador)) {
+      vencedor = this.jogador;
+    } else if (jogadaComputador.venceDe(jogadaJogador)) {
+      vencedor = this.computador;
+    }
+
+    if (vencedor) vencedor.marcarPonto();
+
+    if (vencedor && vencedor.pontos >= Jogo.PONTOS_PARA_VENCER) {
+      this.terminou = true;
+    }
+
+    return { jogadaJogador, jogadaComputador, vencedor };
+  }
+
+  reiniciar() {
+    this.jogador.reiniciar();
+    this.computador.reiniciar();
+    this.terminou = false;
+  }
+}
+
+class Interface {
+  constructor(jogo) {
+    this.jogo = jogo;
+
+    this.pontosJogador = document.getElementById("pontos-jogador");
+    this.pontosComputador = document.getElementById("pontos-computador");
+    this.escolhaJogador = document.getElementById("escolha-jogador");
+    this.escolhaComputador = document.getElementById("escolha-computador");
+    this.mensagem = document.getElementById("mensagem");
+    this.botoesJogada = document.querySelectorAll("[data-jogada]");
+    this.botaoReiniciar = document.getElementById("reiniciar");
+
+    this.registrarEventos();
+  }
+
+  registrarEventos() {
+    this.botoesJogada.forEach((botao) => {
+      botao.addEventListener("click", () => this.aoJogar(botao.dataset.jogada));
+    });
+
+    this.botaoReiniciar.addEventListener("click", () => this.aoReiniciar());
+  }
+
+  aoJogar(nomeJogada) {
+    const resultado = this.jogo.jogar(nomeJogada);
+    if (!resultado) return;
+
+    const { jogadaJogador, jogadaComputador, vencedor } = resultado;
+
+    this.escolhaJogador.textContent = `Você: ${jogadaJogador}`;
+    this.escolhaComputador.textContent = `Computador: ${jogadaComputador}`;
+
+    if (!vencedor) {
+      this.mensagem.textContent = "🤝 Empate!";
+    } else if (vencedor === this.jogo.jogador) {
+      this.mensagem.textContent = "✅ Você ganhou a rodada!";
+    } else {
+      this.mensagem.textContent = "❌ O computador ganhou a rodada!";
+    }
+
+    this.atualizarPlacar();
+
+    if (this.jogo.terminou) {
+      this.mostrarFim(vencedor);
+    }
+  }
+
+  mostrarFim(vencedor) {
+    this.mensagem.textContent =
+      vencedor === this.jogo.jogador
+        ? "🏆 Parabéns, você venceu o jogo!"
+        : "💻 O computador venceu o jogo!";
+    this.alternarBotoes(true);
+  }
+
+  aoReiniciar() {
+    this.jogo.reiniciar();
+    this.atualizarPlacar();
+    this.escolhaJogador.textContent = "Você: -";
+    this.escolhaComputador.textContent = "Computador: -";
+    this.mensagem.textContent = "Faça sua escolha!";
+    this.alternarBotoes(false);
+  }
+
+  atualizarPlacar() {
+    this.pontosJogador.textContent = this.jogo.jogador.pontos;
+    this.pontosComputador.textContent = this.jogo.computador.pontos;
+  }
+
+  alternarBotoes(desabilitar) {
+    this.botoesJogada.forEach((botao) => (botao.disabled = desabilitar));
+  }
+}
+
+// Inicialização
+document.addEventListener("DOMContentLoaded", () => {
+  const jogo = new Jogo();
+  new Interface(jogo);
+});
